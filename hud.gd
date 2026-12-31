@@ -54,13 +54,54 @@ func draw_strike(g):
             draw_line(x,y,Color(PAPER,.83*a*fade),a*4.+.5,true)
         x=y
 
+const SWATCH=[Color("27888b"),Color("ff5638"),Color("ffbd52")]
+const LABELS=["青緑","朱色","金色"]
+
+func palette_click(pos):
+    var c=game.colors
+    if pos.y<89:
+        for i in 3:
+            var x=pos.x-(140.+260.*i)
+            if absf(x)>122:continue
+            c.focus=i
+            if x< -66:c.adjust(-1)
+            if x>66:c.adjust(1)
+            return
+    if pos.y>=1030:
+        if pos.x<278:c.apply(0)
+        elif pos.x<524:c.apply(9)
+        else:game.paused=false
+
+func palette_controls(c):
+    draw_rect(Rect2(0,0,800,88),INK)
+    for i in 3:
+        var x=140+260*i
+        var focus=i==c.focus
+        var color=PAPER if focus else Color("b0c7c8")
+        var value=c.tuning[i] if c.use_custom else 0
+        if focus:
+            draw_rect(Rect2(x-120,12,240,63),Color("123642"))
+            draw_line(Vector2(x-120,76),Vector2(x+120,76),GOLD,2.)
+        draw_circle(Vector2(x-51,44),8,c.tune(SWATCH[i],i),true,-1,true)
+        text(x-94,54,"−",30,color,true)
+        text(x-11,52,LABELS[i],22,color)
+        text(x+40,53,("+" if value>0 else "")+str(value),23,color,true)
+        text(x+94,54,"+",30,color,true)
+    draw_rect(Rect2(0,1030,800,50),INK)
+    text(155,1063,"0   元の色",22,GOLD if not c.use_custom else PAPER)
+    text(400,1063,"9   調整後",22,GOLD if c.use_custom else PAPER)
+    text(646,1063,"P   再開",22,PAPER)
+
 func _draw():
     if not game:return
     var g=game
+    if g.paused and g.colors.selected in [0,9]:
+        palette_controls(g.colors)
+        return
     draw_strike(g)
     draw_rect(Rect2(0,0,800,80),g.colors.ink)
     for side in [-1,1]:
-        draw_line(Vector2(400+side*168,40),Vector2(400+side*318,40),Color(g.colors.trim,.54),1.6)
+        draw_line(Vector2(400+side*168,40),Vector2(400+side*318,40),Color(g.colors.trim,.48 if g.colors.selected in [0,9] else .54),1.6)
         sakura(Vector2(400+side*141,41),13,g.colors.petal)
     text(400,57,str(roundi(g.roll)),46,PAPER.lerp(GOLD,clampf((g.score-g.roll)/500.,0.,.8)),true)
     if g.paused or g.ended:

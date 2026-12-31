@@ -143,6 +143,7 @@ func studio():
     fabric.shader=Shader.new()
     fabric.shader.code="""shader_type spatial;
 render_mode unshaded;
+uniform bool original=false;
 uniform vec4 cloth : source_color = vec4(1.);
 void fragment(){
  vec2 p=(UV-.5)*48.;
@@ -155,7 +156,7 @@ void fragment(){
    if(r<.5){lines=1.-smoothstep(.012,.085,abs(fract(r*9.)-.5));}
  }
  vec3 c=mix(vec3(.08,.27,.28),vec3(.015,.08,.115),smoothstep(2.,10.,length(p)));
- ALBEDO=mix(cloth.rgb*1.6,cloth.rgb,smoothstep(2.,10.,length(p)))+lines*vec3(.013,.016,.018);
+ ALBEDO=original ? c+lines*vec3(.012,.023,.026) : mix(cloth.rgb*1.6,cloth.rgb,smoothstep(2.,10.,length(p)))+lines*vec3(.013,.016,.018);
 }"""
     colors.fabric=fabric
     mesh_node(floor_shape,fabric,Vector3(0,-1.08,0))
@@ -378,11 +379,24 @@ func _exit_tree():
     audio.quiet()
     persist()
 
+func _input(e):
+    if not paused or colors.selected not in [0,9]:return
+    if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed:
+        hud.palette_click(e.position)
+
 func _unhandled_key_input(e):
     if e.echo:return
-    if e.pressed and e.keycode>=KEY_0 and e.keycode<=KEY_8:
+    if e.pressed and e.keycode>=KEY_0 and e.keycode<=KEY_9:
         colors.apply(e.keycode-KEY_0)
         return
+    if paused and e.pressed and colors.selected in [0,9]:
+        match e.keycode:
+            KEY_UP,KEY_DOWN:
+                colors.focus=posmod(colors.focus+(1 if e.keycode==KEY_DOWN else -1),3)
+                return
+            KEY_LEFT,KEY_RIGHT:
+                colors.adjust(1 if e.keycode==KEY_RIGHT else -1)
+                return
     match e.keycode:
         KEY_P,KEY_ESCAPE:
             if e.pressed and not ended:

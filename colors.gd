@@ -21,7 +21,13 @@ var trim:Color
 var petal:Color
 var meshes=[]
 var extras=[]
-var selected=8
+const CUSTOM=9
+const CONFIG="user://sakura_colors.cfg"
+var selected=0
+var focus=0
+var tuning=[0,0,0]
+var use_custom=false
+var config_path=CONFIG
 var test=false
 var lights=[]
 
@@ -51,24 +57,50 @@ void fragment() {
             var idx=["Lacquer","Shell","Midnight","Brushed brass","Porcelain","Print","Trim","Bulb"].find(source.resource_name)
             if idx<0:continue
             var copy=source.duplicate()
-            meshes.append([copy,idx,source.roughness,obj,i,source.metallic_specular])
+            meshes.append([copy,idx,source.roughness,obj,i,source.metallic_specular,source.albedo_color,source.emission,source.emission_energy_multiplier])
             obj.set_surface_override_material(i,copy)
     for obj in g.temple.find_children("*","MeshInstance3D",true,false):
         var m=obj.material_override
         if m and m.has_meta("original") and not extras.has(m):extras.append(m)
     for lamp in g.lamps:lights.append([lamp,lamp.light_color])
     test=OS.get_cmdline_user_args().has("--test")
-    if not test and FileAccess.file_exists("user://palette.txt"):
-        selected=clampi(FileAccess.get_file_as_string("user://palette.txt").to_int(),0,SETS.size()-1)
-    if OS.get_cmdline_user_args().has("--ai"):selected=8
+    if not test:load_settings()
     apply(selected,false)
 
-func apply(n,persist=true):
-    selected=n
+func load_settings():
+    var cfg=ConfigFile.new()
+    if cfg.load(config_path)!=OK:return
+    selected=clampi(int(cfg.get_value("palette","active",0)),0,CUSTOM)
+    for i in 3:
+        tuning[i]=clampi(int(cfg.get_value("tuning",str(i),0)),-5,5)
+
+func store_settings():
+    var cfg=ConfigFile.new()
+    cfg.set_value("palette","active",selected)
+    for i in 3:cfg.set_value("tuning",str(i),tuning[i])
+    cfg.save(config_path)
+
+func adjust(amount):
+    tuning[focus]=clampi(tuning[focus]+amount,-5,5)
+    apply(CUSTOM)
+
+func tune(c:Color,channel:int):
+    if not use_custom or channel<0 or tuning[channel]==0:return c
+    var step=tuning[channel]
+    return Color.from_hsv(c.h,clampf(c.s+.028*step,0.,1.),clampf(c.v*(1.+.052*step),0.,1.),c.a)
+
+func apply(preset,persist=true):
+    selected=preset
+    use_custom=preset==CUSTOM
+    var n=0 if use_custom else preset
     var row=SETS[n]
     ink=Color(row[2]).darkened(.39)
     trim=Color(row[3])
     petal=Color(row[9])
+    if n==0:
+        ink=Color("061e27")
+        trim=tune(Color("ffca76"),2)
+    fabric.set_shader_parameter("original",n==0)
     fabric.set_shader_parameter("cloth",Color(row[10]))
     var deep=n>=5
     if deep:
@@ -76,7 +108,7 @@ func apply(n,persist=true):
         pool.set_shader_parameter("core",Color(["123560","113987","034560","1b3358"][n-5]))
     pool.set_shader_parameter("sheen",.24 if n==8 else .075)
     pool.set_shader_parameter("gloss_width",.475 if n==8 else .34)
-    if edge:edge.albedo_color=trim if deep else Color("ffd071")
+    if edge:edge.albedo_color=trim if deep else tune(Color("ffd071"),2)
     if glaze:
         glaze.albedo_color=petal if deep else Color("ff9fba")
         glaze.emission=petal if deep else Color("ff8da8")
@@ -89,6 +121,15 @@ func apply(n,persist=true):
         var part=obj[3]
         if id==0:
             part.set_surface_override_material(obj[4],pool if deep else m)
+        if n==0:
+            # Work from the original imported materials on every adjustment.
+            m.albedo_color=tune(obj[6],[0,1,-1,2,-1,0,2,-1][id])
+            m.roughness=obj[2]
+            m.metallic_specular=obj[5]
+            if m.emission_enabled:
+                m.emission=obj[7]
+                m.emission_energy_multiplier=obj[8]
+            continue
         m.albedo_color=Color(row[id])
         m.roughness=obj[2]+(.125 if n>0 else 0.)
         m.metallic_specular=obj[5]
@@ -116,10 +157,11 @@ func apply(n,persist=true):
     for m in extras:
         var key=m.get_meta("original")
         var color=Color(row[ids[key]]) if n else Color(key)
+        if n==0:
+            if ids[key]==1:color=tune(color,1)
+            if ids[key]==3:color=tune(color,2)
         m.albedo_color=color
         if m.emission_enabled:
             m.emission=color
             m.emission_energy_multiplier=m.get_meta("emission_power")*(.7 if n else 1.)
-    if persist and not test:
-        var f=FileAccess.open("user://palette.txt",FileAccess.WRITE)
-        if f:f.store_string(str(n))
+    if persist and not test:store_settings()
