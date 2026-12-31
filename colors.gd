@@ -23,7 +23,7 @@ var meshes=[]
 var extras=[]
 const CUSTOM=9
 const CONFIG="user://sakura_colors.cfg"
-var selected=0
+var selected=CUSTOM
 var focus=0
 var tuning=[0,0,0]
 var use_custom=false
@@ -70,7 +70,7 @@ void fragment() {
 func load_settings():
     var cfg=ConfigFile.new()
     if cfg.load(config_path)!=OK:return
-    selected=clampi(int(cfg.get_value("palette","active",0)),0,CUSTOM)
+    selected=clampi(int(cfg.get_value("palette","active",CUSTOM)),0,CUSTOM)
     for i in 3:
         tuning[i]=clampi(int(cfg.get_value("tuning",str(i),0)),-5,5)
 
@@ -88,6 +88,10 @@ func tune(c:Color,channel:int):
     if not use_custom or channel<0 or tuning[channel]==0:return c
     var step=tuning[channel]
     return Color.from_hsv(c.h,clampf(c.s+.028*step,0.,1.),clampf(c.v*(1.+.052*step),0.,1.),c.a)
+
+# Keep each material's hue while giving lacquer, brass and porcelain different highlights.
+func finish_color(c:Color,value:float,saturation:float=1.):
+    return Color.from_hsv(c.h,c.s*saturation,c.v*value,c.a)
 
 func apply(preset,persist=true):
     selected=preset
@@ -108,7 +112,15 @@ func apply(preset,persist=true):
         pool.set_shader_parameter("core",Color(["123560","113987","034560","1b3358"][n-5]))
     pool.set_shader_parameter("sheen",.24 if n==8 else .075)
     pool.set_shader_parameter("gloss_width",.475 if n==8 else .34)
-    if edge:edge.albedo_color=trim if deep else tune(Color("ffd071"),2)
+    if use_custom:
+        var water=tune(Color(SETS[0][0]),0)
+        pool.set_shader_parameter("pigment",finish_color(water,.72))
+        pool.set_shader_parameter("core",finish_color(water,1.02))
+        pool.set_shader_parameter("sheen",.16)
+        pool.set_shader_parameter("gloss_width",.45)
+    if edge:
+        edge.albedo_color=trim if deep else tune(Color("ffd071"),2)
+        if use_custom:edge.albedo_color=finish_color(edge.albedo_color,.9,.88)
     if glaze:
         glaze.albedo_color=petal if deep else Color("ff9fba")
         glaze.emission=petal if deep else Color("ff8da8")
@@ -120,7 +132,7 @@ func apply(preset,persist=true):
         var id=obj[1]
         var part=obj[3]
         if id==0:
-            part.set_surface_override_material(obj[4],pool if deep else m)
+            part.set_surface_override_material(obj[4],pool if deep or use_custom else m)
         if n==0:
             # Work from the original imported materials on every adjustment.
             m.albedo_color=tune(obj[6],[0,1,-1,2,-1,0,2,-1][id])
@@ -129,6 +141,16 @@ func apply(preset,persist=true):
             if m.emission_enabled:
                 m.emission=obj[7]
                 m.emission_energy_multiplier=obj[8]
+            if use_custom:
+                var value=[1.,.815,.92,.89,.82,.82,.89,.86][id]
+                if id==1 and part.name=="Cabinet":value=.74
+                var saturation=[1.,.94,1.,.85,.54,.95,.87,.8][id]
+                m.albedo_color=finish_color(m.albedo_color,value,saturation)
+                m.roughness=obj[2]+(.065 if id==3 else .09)
+                m.metallic_specular=.33 if id==3 else .22
+                if id==7:
+                    m.emission=finish_color(obj[7],.90,.92)
+                    m.emission_energy_multiplier=.45
             continue
         m.albedo_color=Color(row[id])
         m.roughness=obj[2]+(.125 if n>0 else 0.)
@@ -153,15 +175,20 @@ func apply(preset,persist=true):
         if id==7:
             m.emission=Color(row[7])
             m.emission_energy_multiplier=.47 if n else 1.5
-    var ids={"ffbc49":3,"3c887a":8,"0d2e39":2,"ffce57":7,"cf3323":1,"f23c37":1,"fff1cf":4}
+    var ids={"ffbc49":3,"0d2e39":2,"ffce57":7,"f23c37":1,"fff1cf":4}
     for m in extras:
         var key=m.get_meta("original")
+        if not ids.has(key):continue
         var color=Color(row[ids[key]]) if n else Color(key)
         if n==0:
             if ids[key]==1:color=tune(color,1)
             if ids[key]==3:color=tune(color,2)
+        if use_custom:
+            if ids[key]==3:color=finish_color(color,.92,.82)
+            if ids[key]==1:color=finish_color(color,.87,.94)
+            if ids[key]==4:color=finish_color(color,.80)
         m.albedo_color=color
         if m.emission_enabled:
             m.emission=color
-            m.emission_energy_multiplier=m.get_meta("emission_power")*(.7 if n else 1.)
+            m.emission_energy_multiplier=m.get_meta("emission_power")*(.65 if use_custom else (.7 if n else 1.))
     if persist and not test:store_settings()

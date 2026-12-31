@@ -16,7 +16,6 @@ var lit=[false,false]
 var playfield
 var gold
 var warm
-var bronze
 var dark
 
 func finish(color,metal=.0,rough=.32,glow=.0):
@@ -68,43 +67,65 @@ func post(parent,mat,a,b,r):
     return obj
 
 func body():
-    # Turned bronze profile. Each pair is radius and height from the lip.
-    var profile=[Vector2(.04,.025),Vector2(.58,.025),Vector2(.627,.07),Vector2(.61,.122),Vector2(.55,.18),Vector2(.514,.28),Vector2(.488,.74),Vector2(.466,1.05),Vector2(.449,1.128),Vector2(.38,1.20),Vector2(.24,1.254),Vector2(.06,1.28),Vector2(0,1.28)]
+    # Radius, height and edge wear, from the open mouth to the crown.
+    var profile=[
+        Vector3(.438,.44,.0),Vector3(.49,.155,.0),Vector3(.532,.04,.07),
+        Vector3(.557,.012,.35),Vector3(.598,.012,.42),Vector3(.623,.031,.7),
+        Vector3(.627,.073,.45),Vector3(.612,.095,.38),Vector3(.588,.105,.24),
+        Vector3(.57,.116,.14),Vector3(.564,.14,.06),Vector3(.572,.157,.37),
+        Vector3(.567,.177,.49),Vector3(.54,.195,.19),Vector3(.514,.24,.07),
+        Vector3(.48,.37,.035),Vector3(.454,.60,.0),
+        Vector3(.452,.64,.02),Vector3(.466,.65,.32),Vector3(.466,.68,.33),
+        Vector3(.449,.697,.045),Vector3(.417,.994,.03),Vector3(.421,1.017,.26),
+        Vector3(.416,1.04,.25),Vector3(.399,1.06,.12),Vector3(.366,1.1,.03),
+        Vector3(.294,1.138,.06),Vector3(.20,1.16,.05),
+        Vector3(.134,1.17,.15),Vector3(.124,1.21,.28),Vector3(0,1.21,.06)
+    ]
     var st=SurfaceTool.new()
     st.begin(Mesh.PRIMITIVE_TRIANGLES)
     for j in range(profile.size()-1):
         for k in 64:
             for off in [Vector2i(0,0),Vector2i(1,1),Vector2i(0,1),Vector2i(1,1),Vector2i(0,0),Vector2i(1,0)]:
                 var a=(k+off.x)*TAU/64
-                var b=profile[j+off.y]
-                var slope=(profile[j+1]-profile[j]).normalized()
+                var i=j+off.y
+                var b=profile[i]
+                var prev=profile[maxi(i-1,0)]
+                var next=profile[mini(i+1,profile.size()-1)]
+                var slope=(Vector2(b.x-prev.x,b.y-prev.y).normalized()+Vector2(next.x-b.x,next.y-b.y).normalized()).normalized()
                 st.set_normal(Vector3(cos(a)*slope.y,-slope.x,sin(a)*slope.y))
+                st.set_color(Color(b.z,0.,0.))
                 st.add_vertex(Vector3(b.x*cos(a),b.y,b.x*sin(a)))
-    bronze.cull_mode=BaseMaterial3D.CULL_DISABLED
-    piece(pivot,st.commit(),bronze,Vector3.ZERO)
-    for band in [[.078,.616,.035],[.172,.563,.019],[.275,.516,.018],[.686,.495,.017],[.747,.493,.013],[1.085,.466,.023],[1.167,.417,.018],[1.246,.24,.025]]:
-        ring(pivot,gold,Vector3.UP*band[0],band[1],band[2])
+    st.index()
+    var casting=ShaderMaterial.new()
+    casting.shader=preload("res://bronze.gdshader")
+    piece(pivot,st.commit(),casting,Vector3.ZERO).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+    var metal=finish("958061",.74,.45)
+    var high=finish("c09758",.68,.38)
+    var groove=finish("52432f",.5,.54)
+    # Broad raised ribs divide the studded upper casting into four fields.
     for i in 4:
         var a=PI*.25+i*PI*.5
         var dir=Vector3(cos(a),0,sin(a))
-        post(pivot,gold,dir*.52+Vector3.UP*.28,dir*.47+Vector3.UP*1.1,.018)
-    for i in 18:
-        var a=TAU*i/18
-        for j in 2:
-            var v=Vector3(cos(a),0,sin(a))*(.487-.012*j)
-            pearl(pivot,gold,v+Vector3.UP*(.85+.136*j),.041)
-    ring(pivot,gold,Vector3(0,1.364,0),.132,.049).rotation.x=PI*.5
-    var red=finish("cf3323",.23,.41,.23)
-    ring(pivot,red,Vector3.UP*1.27,.147,.037)
-    var center=Vector3(0,.474,.519)
-    post(pivot,gold,center-Vector3.BACK*.045,center+Vector3.BACK*.018,.182)
-    post(pivot,dark,center+Vector3.BACK*.018,center+Vector3.BACK*.028,.145)
-    for i in 5:
-        var a=TAU*i/5.
-        var bud=pearl(pivot,warm,center+Vector3(sin(a)*.075,cos(a)*.075,.035),.041)
-        bud.scale.y=1.48
-        bud.rotation.z=-a
-    pearl(pivot,gold,center+Vector3.BACK*.069,.038)
+        post(pivot,metal,dir*.493+Vector3.UP*.26,dir*.444+Vector3.UP*.65,.021)
+        post(pivot,metal,dir*.444+Vector3.UP*.68,dir*.408+Vector3.UP*1.02,.023)
+        for j in 3:
+            var d=Vector3(cos(a+.366+j*.42),0,sin(a+.366+j*.42))
+            for row in 2:
+                var loc=d*(.437-.014*row)+Vector3.UP*(.777+.129*row)
+                pearl(pivot,metal,loc,.05)
+    # Cast loop and two flared feet above the shoulder.
+    var hoop=ring(pivot,metal,Vector3(0,1.256,0),.113,.048)
+    hoop.rotation.x=PI*.5
+    hoop.scale.x=1.25
+    for s in [-1.,1.]:
+        post(pivot,metal,Vector3(.18*s,1.148,0),Vector3(.126*s,1.26,0),.046)
+    # Worn striking boss with a recessed border.
+    var center=Vector3(0,.431,.466)
+    post(pivot,groove,center-Vector3.BACK*.05,center+Vector3.BACK*.022,.147)
+    ring(pivot,metal,center+Vector3.BACK*.024,.136,.018).rotation.x=PI*.5
+    var face=pearl(pivot,high,center+Vector3.BACK*.032,.107)
+    face.scale.z=.32
+
 
 func make_wheel(id):
     var pos=P.WHEELS[id]
@@ -140,23 +161,22 @@ func make_wheel(id):
 func _ready():
     playfield=get_parent()
     gold=finish("ffbc49",.68,.24,.22)
-    bronze=finish("3c887a",.52,.32,.10)
     dark=finish("0d2e39",.45,.32)
     warm=finish("ffce57",.22,.21,1.6)
     add_child(hanger)
-    hanger.position=Vector3(P.BELL.x,.209,-P.BELL.y+.116)+Vector3(0,1.105,0).rotated(Vector3.RIGHT,-.293)
+    hanger.position=Vector3(P.BELL.x,.372,-P.BELL.y+.38)+Vector3(0,1.127,0).rotated(Vector3.RIGHT,-.651)
     hanger.add_child(pivot)
-    pivot.scale.y=.877
-    pivot.rotation.x=-.293
-    pivot.position=Vector3(0,-1.105,0).rotated(Vector3.RIGHT,-.293)
+    pivot.scale.y=.896
+    pivot.rotation.x=-.651
+    pivot.position=Vector3(0,-1.127,0).rotated(Vector3.RIGHT,-.651)
     body()
     add_child(light)
     light.light_color=AMBER
     light.light_energy=0.
     light.omni_range=2.28
     light.position=Vector3(P.BELL.x,1.34,-P.BELL.y+.44)
-    playfield.soft_shade(Vector3(P.BELL.x,.025,-P.BELL.y),2.06,2.03,.61)
-    ring(self,gold,Vector3(P.BELL.x,.052,-P.BELL.y),P.BELL_R,.019)
+    playfield.soft_shade(Vector3(P.BELL.x,.025,-P.BELL.y),2.06,1.88,.43)
+    playfield.soft_shade(Vector3(P.BELL.x,.032,-P.BELL.y+.12),1.56,1.04,.56)
     for i in 2:make_wheel(i)
     add_child(bar)
     bar.position=Vector3(P.CX,.22,-P.SAVE_Y)
@@ -200,7 +220,7 @@ func tick(dt):
     var s=exp(-age*2.8)*sin(age*18.)
     hanger.rotation.z=side*.175*s
     hanger.rotation.x=.11*s
-    light.light_energy=2.55*exp(-age*5.)
+    light.light_energy=1.74*exp(-age*5.)
     for i in 2:
         rotors[i].rotation.y+=spin[i]*dt
         spin[i]*=exp(-dt*2.25)
